@@ -4,12 +4,10 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
 
-// APDS9960 clear-channel counts, with a dead band to prevent flicker.
+// APDS9960 clear-channel counts.
 #define NIGHT_BELOW 5
-#define DAY_AT 20
 #define NIGHT_PERCENT 8
 #define DAY_PERCENT 20
-BUILD_ASSERT(NIGHT_BELOW < DAY_AT);
 BUILD_ASSERT(NIGHT_PERCENT > 0 && NIGHT_PERCENT < DAY_PERCENT && DAY_PERCENT <= 100);
 
 static const struct device *const leds = DEVICE_DT_GET_ONE(pwm_leds);
@@ -47,6 +45,7 @@ static lv_color_t warm_color(const lv_color_filter_dsc_t *filter, lv_color_t col
 static void refresh_light(lv_timer_t *timer) {
     lv_obj_t *label = timer->user_data;
     static bool night;
+    static bool previous_dark;
     static int previous = -1;
     static int64_t last_valid;
     int level = atomic_set(&sample, -1);
@@ -66,12 +65,15 @@ static void refresh_light(lv_timer_t *timer) {
         }
     }
 
-    bool next = level >= 0 && level < (night ? DAY_AT : NIGHT_BELOW);
-    if (next != night) {
+    // Ignore a single dark sample, but restore daylight on the first bright one.
+    bool dark = level >= 0 && level < NIGHT_BELOW;
+    bool next = dark && previous_dark;
+    previous_dark = dark;
+    if (next != night &&
+        led_set_brightness(leds, BACKLIGHT, next ? NIGHT_PERCENT : DAY_PERCENT) == 0) {
         night = next;
         lv_obj_set_style_color_filter_opa(lv_obj_get_parent(label),
                                           night ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        led_set_brightness(leds, BACKLIGHT, night ? NIGHT_PERCENT : DAY_PERCENT);
     }
 }
 

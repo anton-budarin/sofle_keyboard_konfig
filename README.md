@@ -8,12 +8,11 @@ The top line shows the APDS9960's raw clear-channel count (0–65535). This is a
 
 | Reading | Screen |
 | --- | --- |
-| 0–4 | Warm colours and 8% backlight |
-| 5–19 | Keep the current mode to avoid flicker |
-| 20 or more | Original colours and 20% backlight |
+| 0–4 twice in a row | Warm colours and 8% backlight |
+| 5 or more on the first reading | Original colours and 20% backlight |
 | Startup or two seconds without data | Original colours and 20% backlight |
 
-Record the counts in your usual dark and bright conditions. In [ambient_light.c](zephyr/ambient_light.c), set `NIGHT_BELOW` just above your dark readings and `DAY_AT` higher, within the range reached in daylight. Adjust `NIGHT_PERCENT` and `DAY_PERCENT` as needed. Rebuild and flash the dongle to apply changes.
+Record the counts in your usual dark and bright conditions. In [ambient_light.c](zephyr/ambient_light.c), set `NIGHT_BELOW` just above your dark readings and at or below your usual daytime readings. Adjust `NIGHT_PERCENT` and `DAY_PERCENT` as needed. Rebuild and flash the dongle to apply changes.
 
 ## v4 · USB output and one-hour sleep
 
