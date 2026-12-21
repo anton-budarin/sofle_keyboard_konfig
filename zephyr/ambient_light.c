@@ -5,9 +5,9 @@
 #include <zephyr/sys/atomic.h>
 
 // APDS9960 clear-channel counts, with a dead band to prevent flicker.
-#define NIGHT_BELOW 10
+#define NIGHT_BELOW 5
 #define DAY_AT 20
-#define NIGHT_PERCENT 4
+#define NIGHT_PERCENT 8
 #define DAY_PERCENT 20
 BUILD_ASSERT(NIGHT_BELOW < DAY_AT);
 BUILD_ASSERT(NIGHT_PERCENT > 0 && NIGHT_PERCENT < DAY_PERCENT && DAY_PERCENT <= 100);

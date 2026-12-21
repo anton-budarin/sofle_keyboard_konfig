@@ -8,8 +8,8 @@ The top line shows the APDS9960's raw clear-channel count (0–65535). This is a
 
 | Reading | Screen |
 | --- | --- |
-| 0–9 | Warm colours and 4% backlight |
-| 10–19 | Keep the current mode to avoid flicker |
+| 0–4 | Warm colours and 8% backlight |
+| 5–19 | Keep the current mode to avoid flicker |
 | 20 or more | Original colours and 20% backlight |
 | Startup or two seconds without data | Original colours and 20% backlight |
 
