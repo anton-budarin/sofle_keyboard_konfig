@@ -1,3 +1,7 @@
 build:
+  # Load Prospector first so CMake can replace its widget and disable its observer.
+  depends:
+    - prospector-zmk-module
+  cmake: zephyr
   settings:
     board_root: .

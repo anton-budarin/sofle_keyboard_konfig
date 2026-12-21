@@ -1,0 +1,197 @@
+# A scan failure must leave the dongle able to scan again. Release failed
+# reservations and retry after 500 ms, unless a connection is in progress.
+# Zephyr keeps discovery parameters until completion, so keys, encoders
+# and battery reports each need separate storage. Drop a link that fails
+# key subscription so the half can reconnect and repeat discovery.
+# Report the authoritative split slot before release. Host disconnects
+# have no split slot and must never reach the display as battery events.
+
+--- a/central.c
++++ b/central.c
+@@ -34,7 +34,14 @@
+ #include <zmk/hid_indicators_types.h>
+ #include <zmk/physical_layouts.h>
+ 
++#if IS_ENABLED(CONFIG_SHIELD_PROSPECTOR_ADAPTER)
++#include <zmk/events/split_central_status_changed.h>
++#endif
++
+ static int start_scanning(void);
++
++static void retry_scan(struct k_work *work) { start_scanning(); }
++static K_WORK_DELAYABLE_DEFINE(scan_retry, retry_scan);
+ 
+ #define POSITION_STATE_DATA_LEN 16
+ 
+@@ -51,6 +58,8 @@
+     struct bt_gatt_subscribe_params subscribe_params;
+     struct bt_gatt_subscribe_params sensor_subscribe_params;
+     struct bt_gatt_discover_params sub_discover_params;
++    struct bt_gatt_discover_params sensor_discover_params;
++    struct bt_gatt_discover_params battery_discover_params;
+     uint16_t run_behavior_handle;
+ #if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING)
+     struct bt_gatt_subscribe_params batt_lvl_subscribe_params;
+@@ -214,6 +223,10 @@
+ 
+     // Clean up previously discovered handles;
+     slot->subscribe_params.value_handle = 0;
++    slot->sensor_subscribe_params.value_handle = 0;
++#if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING)
++    slot->batt_lvl_subscribe_params.value_handle = 0;
++#endif
+     slot->run_behavior_handle = 0;
+     slot->selected_physical_layout_handle = 0;
+ #if IS_ENABLED(CONFIG_ZMK_SPLIT_PERIPHERAL_HID_INDICATORS)
+@@ -359,6 +372,11 @@
+     if (!data) {
+         LOG_DBG("[UNSUBSCRIBED]");
+         params->value_handle = 0U;
++        // A failed asynchronous CCC discovery also reports a NULL notification.
++        struct bt_conn_info info;
++        if (!bt_conn_get_info(conn, &info) && info.state == BT_CONN_STATE_CONNECTED) {
++            bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
++        }
+         return BT_GATT_ITER_STOP;
+     }
+ 
+@@ -567,7 +585,11 @@
+             slot->subscribe_params.value_handle = bt_gatt_attr_value_handle(attr);
+             slot->subscribe_params.notify = split_central_notify_func;
+             slot->subscribe_params.value = BT_GATT_CCC_NOTIFY;
+-            split_central_subscribe(conn, &slot->subscribe_params);
++            int err = split_central_subscribe(conn, &slot->subscribe_params);
++            if (err && err != -EALREADY) {
++                bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
++                return BT_GATT_ITER_STOP;
++            }
+ #if ZMK_KEYMAP_HAS_SENSORS
+         } else if (bt_uuid_cmp(chrc_uuid,
+                                BT_UUID_DECLARE_128(ZMK_SPLIT_BT_CHAR_SENSOR_STATE_UUID)) == 0) {
+@@ -575,7 +597,7 @@
+             slot->discover_params.start_handle = attr->handle + 2;
+             slot->discover_params.type = BT_GATT_DISCOVER_CHARACTERISTIC;
+ 
+-            slot->sensor_subscribe_params.disc_params = &slot->sub_discover_params;
++            slot->sensor_subscribe_params.disc_params = &slot->sensor_discover_params;
+             slot->sensor_subscribe_params.end_handle = slot->discover_params.end_handle;
+             slot->sensor_subscribe_params.value_handle = bt_gatt_attr_value_handle(attr);
+             slot->sensor_subscribe_params.notify = split_central_sensor_notify_func;
+@@ -624,7 +646,7 @@
+         } else if (!bt_uuid_cmp(((struct bt_gatt_chrc *)attr->user_data)->uuid,
+                                 BT_UUID_BAS_BATTERY_LEVEL)) {
+             LOG_DBG("Found battery level characteristics");
+-            slot->batt_lvl_subscribe_params.disc_params = &slot->sub_discover_params;
++            slot->batt_lvl_subscribe_params.disc_params = &slot->battery_discover_params;
+             slot->batt_lvl_subscribe_params.end_handle = slot->discover_params.end_handle;
+             slot->batt_lvl_subscribe_params.value_handle = bt_gatt_attr_value_handle(attr);
+             slot->batt_lvl_subscribe_params.notify = split_central_battery_level_notify_func;
+@@ -741,6 +763,7 @@
+     int err = bt_gatt_discover(conn, &slot->discover_params);
+     if (err) {
+         LOG_ERR("Failed to start discovering split service characteristics (err %d)", err);
++        bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+     }
+     return BT_GATT_ITER_STOP;
+ }
+@@ -766,6 +789,8 @@
+         err = bt_gatt_discover(slot->conn, &slot->discover_params);
+         if (err) {
+             LOG_ERR("Discover failed(err %d)", err);
++            bt_conn_disconnect(conn, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
++            start_scanning();
+             return;
+         }
+     }
+@@ -810,6 +835,8 @@
+     // Stop scanning so we can connect to the peripheral device.
+     int err = stop_scanning();
+     if (err < 0) {
++        release_peripheral_slot(slot_idx);
++        k_work_reschedule(&scan_retry, K_MSEC(500));
+         return false;
+     }
+ 
+@@ -897,9 +924,12 @@
+     // If all the devices are connected, there is no need to scan.
+     bool has_unconnected = false;
+     for (int i = 0; i < CONFIG_ZMK_SPLIT_BLE_CENTRAL_PERIPHERALS; i++) {
+-        if (peripherals[i].conn == NULL) {
++        if (peripherals[i].state == PERIPHERAL_SLOT_STATE_CONNECTING) {
++            // The connection callback resumes scanning after this attempt.
++            return 0;
++        }
++        if (peripherals[i].state == PERIPHERAL_SLOT_STATE_OPEN) {
+             has_unconnected = true;
+-            break;
+         }
+     }
+     if (!has_unconnected) {
+@@ -911,8 +941,13 @@
+     is_scanning = true;
+     int err = bt_le_scan_start(BT_LE_SCAN_PASSIVE, split_central_device_found);
+     if (err < 0) {
+-        LOG_ERR("Scanning failed to start (err %d)", err);
+-        return err;
++        if (err == -EALREADY) {
++            return 0;
++        }
++        is_scanning = false;
++        LOG_WRN("Retrying scan (err %d)", err);
++        k_work_reschedule(&scan_retry, K_MSEC(500));
++        return 0;
+     }
+ 
+     LOG_DBG("Scanning successfully started");
+@@ -943,7 +978,13 @@
+ 
+     LOG_DBG("Connected: %s", addr);
+ 
+-    confirm_peripheral_slot_conn(conn);
++    if (confirm_peripheral_slot_conn(conn) < 0) {
++        return;
++    }
++#if IS_ENABLED(CONFIG_SHIELD_PROSPECTOR_ADAPTER)
++    raise_zmk_split_central_status_changed((struct zmk_split_central_status_changed){
++        .slot = peripheral_slot_index_for_conn(conn), .connected = true});
++#endif
+     split_central_process_connection(conn);
+     k_work_submit(&notify_status_work);
+ }
+@@ -955,6 +996,15 @@
+     bt_addr_le_to_str(bt_conn_get_dst(conn), addr, sizeof(addr));
+ 
+     LOG_DBG("Disconnected: %s (reason %d)", addr, reason);
++
++    int index = peripheral_slot_index_for_conn(conn);
++    if (index < 0) {
++        return; // Host connection, not a split peripheral.
++    }
++#if IS_ENABLED(CONFIG_SHIELD_PROSPECTOR_ADAPTER)
++    raise_zmk_split_central_status_changed((struct zmk_split_central_status_changed){
++        .slot = index, .connected = false});
++#endif
+ 
+ #if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING)
+     struct peripheral_event_wrapper ev = {
+@@ -1159,7 +1209,11 @@
+ #endif // IS_ENABLED(CONFIG_SETTINGS)
+ }
+ 
+-SYS_INIT(zmk_split_bt_central_init, APPLICATION, CONFIG_ZMK_BLE_INIT_PRIORITY);
++// bt_enable() initializes Zephyr's settings list. Register the split handler
++// afterwards, regardless of the order in which CMake adds the source files.
++BUILD_ASSERT(CONFIG_APPLICATION_INIT_PRIORITY > CONFIG_ZMK_BLE_INIT_PRIORITY,
++             "Split registration requires Bluetooth settings to be initialized");
++SYS_INIT(zmk_split_bt_central_init, APPLICATION, CONFIG_APPLICATION_INIT_PRIORITY);
+ 
+ static int zmk_split_bt_central_listener_cb(const zmk_event_t *eh) {
+     if (as_zmk_physical_layout_selection_changed(eh)) {
+@@ -1211,6 +1265,7 @@
+     if (enabled) {
+         return start_scanning();
+     } else {
++        k_work_cancel_delayable(&scan_retry);
+         int err = stop_scanning();
+         if (err < 0) {
+             LOG_WRN("Failed to stop scanning for peripherals (%d)", err);

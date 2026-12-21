@@ -11,6 +11,21 @@
         zmk,physical-layout = &josefadamcik_sofle_layout;
     };
 
+    // Match the halves' sensor indices. Neither encoder is wired to the dongle.
+    left_encoder: encoder_left {
+        status = "disabled";
+    };
+
+    right_encoder: encoder_right {
+        status = "disabled";
+    };
+
+    sensors: sensors {
+        compatible = "zmk,keymap-sensors";
+        sensors = <&left_encoder &right_encoder>;
+        triggers-per-rotation = <20>;
+    };
+
     mock_kscan: mock_kscan_0 {
         compatible = "zmk,kscan-mock";
         columns = <0>;

@@ -1,0 +1,126 @@
+# Cache events by Bluetooth slot, including updates before widget creation.
+# Snapshot under the lock and draw on the display queue after releasing it.
+# Reverse the column only when rendering so key routing and bonds stay intact.
+
+--- a/battery_bar.c
++++ b/battery_bar.c
+@@ -85,48 +85,65 @@
+     }
+ }
+ 
+-static struct battery_update_state battery_bar_get_battery_state(const zmk_event_t *eh) {
+-    const struct zmk_peripheral_battery_state_changed *bat_ev =
++// Keep each half's latest state even if it connects before the display starts
++// or both updates arrive while the display queue is busy drawing a frame.
++static struct {
++    bool connected;
++    bool connection_dirty;
++    uint8_t level;
++    bool battery_dirty;
++} pending[ZMK_SPLIT_BLE_PERIPHERAL_COUNT];
++static struct k_spinlock lock;
++
++static void refresh_bars(struct k_work *work) {
++    for (uint8_t i = 0; i < ARRAY_SIZE(pending); i++) {
++        // The right half paired first. Reverse only the display order.
++        const uint8_t column = ARRAY_SIZE(pending) - 1 - i;
++        k_spinlock_key_t key = k_spin_lock(&lock);
++        bool connection_dirty = pending[i].connection_dirty;
++        bool battery_dirty = pending[i].battery_dirty;
++        struct connection_update_state connection = {column, pending[i].connected};
++        struct battery_update_state battery = {column, pending[i].level};
++        pending[i].connection_dirty = pending[i].battery_dirty = false;
++        k_spin_unlock(&lock, key);
++
++        if (battery_dirty) {
++            battery_bar_battery_update_cb(battery);
++        }
++        if (connection_dirty) {
++            struct zmk_widget_battery_bar *widget;
++            SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
++                set_battery_bar_connected(widget->obj, connection);
++            }
++        }
++    }
++}
++
++static K_WORK_DEFINE(refresh_work, refresh_bars);
++
++static int bar_event(const zmk_event_t *eh) {
++    const struct zmk_split_central_status_changed *conn = as_zmk_split_central_status_changed(eh);
++    const struct zmk_peripheral_battery_state_changed *bat =
+         as_zmk_peripheral_battery_state_changed(eh);
+-
+-    LOG_DBG("Received battery event: source=%d, level=%d", bat_ev->source, bat_ev->state_of_charge);
+-
+-    return (struct battery_update_state){
+-        .source = bat_ev->source,
+-        .level = bat_ev->state_of_charge,
+-    };
+-}
+-
+-// Connection event handling
+-void battery_bar_connection_update_cb(struct connection_update_state state) {
+-    LOG_DBG("Connection update: source=%d, connected=%s", state.source, state.connected ? "true" : "false");
+-
+-    struct zmk_widget_battery_bar *widget;
+-    SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
+-        set_battery_bar_connected(widget->obj, state);
+-    }
+-}
+-
+-static struct connection_update_state battery_bar_get_connection_state(const zmk_event_t *eh) {
+-    const struct zmk_split_central_status_changed *conn_ev =
+-        as_zmk_split_central_status_changed(eh);
+-
+-    LOG_DBG("Received connection event: slot=%d, connected=%s", conn_ev->slot, conn_ev->connected ? "true" : "false");
+-
+-    return (struct connection_update_state){
+-        .source = conn_ev->slot,
+-        .connected = conn_ev->connected,
+-    };
+-}
+-
+-// Separate widget listeners for each event type
+-ZMK_DISPLAY_WIDGET_LISTENER(widget_battery_bar_battery, struct battery_update_state,
+-                            battery_bar_battery_update_cb, battery_bar_get_battery_state);
+-ZMK_SUBSCRIPTION(widget_battery_bar_battery, zmk_peripheral_battery_state_changed);
+-
+-ZMK_DISPLAY_WIDGET_LISTENER(widget_battery_bar_connection, struct connection_update_state,
+-                            battery_bar_connection_update_cb, battery_bar_get_connection_state);
+-ZMK_SUBSCRIPTION(widget_battery_bar_connection, zmk_split_central_status_changed);
++    k_spinlock_key_t key = k_spin_lock(&lock);
++    if (conn && conn->slot < ARRAY_SIZE(pending)) {
++        pending[conn->slot].connected = conn->connected;
++        pending[conn->slot].connection_dirty = true;
++    } else if (bat && bat->source < ARRAY_SIZE(pending)) {
++        pending[bat->source].level = bat->state_of_charge;
++        pending[bat->source].battery_dirty = true;
++    }
++    bool ready = initialized;
++    k_spin_unlock(&lock, key);
++    if (ready) {
++        k_work_submit_to_queue(zmk_display_work_q(), &refresh_work);
++    }
++    return ZMK_EV_EVENT_BUBBLE;
++}
++
++ZMK_LISTENER(sofle_bars, bar_event);
++ZMK_SUBSCRIPTION(sofle_bars, zmk_peripheral_battery_state_changed);
++ZMK_SUBSCRIPTION(sofle_bars, zmk_split_central_status_changed);
+ 
+ int zmk_widget_battery_bar_init(struct zmk_widget_battery_bar *widget, lv_obj_t *parent) {
+     widget->obj = lv_obj_create(parent);
+@@ -194,9 +211,10 @@
+ 
+     sys_slist_append(&widgets, &widget->node);
+ 
+-    widget_battery_bar_battery_init();
+-    widget_battery_bar_connection_init();
++    k_spinlock_key_t key = k_spin_lock(&lock);
+     initialized = true;
++    k_spin_unlock(&lock, key);
++    refresh_bars(NULL);
+ 
+     return 0;
+ }
