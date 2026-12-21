@@ -1,0 +1,68 @@
+# A half may lose power to its peer while it stays on. Retry advertising
+# after the old connection object is released, retain low-duty advertising
+# on timeout, and stop retrying once connected or disabled.
+
+--- a/peripheral.c
++++ b/peripheral.c
+@@ -75,14 +75,21 @@
+ static bool low_duty_advertising = false;
+ static bool enabled = false;
+ 
++static void advertising_cb(struct k_work *work);
++static K_WORK_DELAYABLE_DEFINE(advertising_work, advertising_cb);
++
+ static void advertising_cb(struct k_work *work) {
++    if (!enabled || is_connected) {
++        return;
++    }
++
+     const int err = start_advertising(low_duty_advertising);
+-    if (err < 0) {
+-        LOG_ERR("Failed to start advertising (%d)", err);
+-    }
+-}
+-
+-K_WORK_DEFINE(advertising_work, advertising_cb);
++    if (err < 0 && err != -EALREADY) {
++        // The previous connection may still own the only connection object.
++        LOG_WRN("Retrying advertising (%d)", err);
++        k_work_reschedule(&advertising_work, K_MSEC(500));
++    }
++}
+ 
+ static void connected(struct bt_conn *conn, uint8_t err) {
+     is_connected = (err == 0);
+@@ -90,9 +97,9 @@
+     raise_zmk_split_peripheral_status_changed(
+         (struct zmk_split_peripheral_status_changed){.connected = is_connected});
+ 
+-    if (err == BT_HCI_ERR_ADV_TIMEOUT && enabled) {
+-        low_duty_advertising = true;
+-        k_work_submit(&advertising_work);
++    if (err && enabled) {
++        low_duty_advertising = (err == BT_HCI_ERR_ADV_TIMEOUT);
++        k_work_reschedule(&advertising_work, K_NO_WAIT);
+     }
+ }
+ 
+@@ -110,7 +117,7 @@
+ 
+     if (enabled) {
+         low_duty_advertising = false;
+-        k_work_submit(&advertising_work);
++        k_work_reschedule(&advertising_work, K_NO_WAIT);
+     }
+ }
+ 
+@@ -171,9 +178,10 @@
+ 
+     enabled = en;
+     if (en) {
+-        k_work_submit(&advertising_work);
++        k_work_reschedule(&advertising_work, K_NO_WAIT);
+         return 0;
+     } else {
++        k_work_cancel_delayable(&advertising_work);
+         struct bt_conn *conn = NULL;
+         bt_conn_foreach(BT_CONN_TYPE_LE, find_first_conn, &conn);
+         if (conn) {
