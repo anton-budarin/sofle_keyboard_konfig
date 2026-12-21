@@ -8,9 +8,11 @@
 - The dongle stays awake and supports two simultaneous BLE links. It continues scanning when a half sleeps. The display shows a cross for each disconnected half. The first paired half is displayed on the right, matching v3.
 - Each half enters deep sleep independently after 60 minutes without local activity on battery. USB power detected by ZMK prevents sleep. Press a key on each sleeping half and wait for reconnection before typing. The wake-up keystroke may be lost.
 
-## Right knob zoom
+## Right knob scrolling and zoom
 
-Hold **Lower + Raise** together to activate Adjust. Turn the right knob clockwise to zoom in (`Ctrl+=`) or counterclockwise to zoom out (`Ctrl+-`). Press it to reset zoom (`Ctrl+0`). These shortcuts work in Windows and Linux browsers and other apps that support them. Release either layer key to return to Page Up and Page Down.
+On Base, Lower and Raise, turn the right knob clockwise to scroll up or counterclockwise to scroll down. Each click sends one mouse wheel step. The operating system controls how far a step scrolls.
+
+Hold **Lower + Raise** together to activate Adjust. Turn the right knob clockwise to zoom in (`Ctrl+=`) or counterclockwise to zoom out (`Ctrl+-`). Press it to reset zoom (`Ctrl+0`). These shortcuts work in Windows and Linux browsers and other apps that support them. Release either layer key to return to scrolling.
 
 ## Install the matching set
 
@@ -37,7 +39,7 @@ Use the three normal UF2 files from the same build. Keep the existing bonds. The
 - Leave the halves on, unplug the dongle for at least 30 seconds, then reconnect it. Type with both halves and check that both battery indicators update. Repeat several times without resetting the halves.
 - Start the dongle first. Turn the halves on in either order, then try both at once. Check that the display shows both connections and that holding Lower, Raise and then both changes the displayed layer.
 - Turn off one half. After the disconnect timeout, only its indicator should show a cross. Keep typing on the other half. Turn the first half on and verify that both work again. Repeat for the other side.
-- With audio at a safe level, turn the left knob both ways and check volume up and down. Press twice to mute and unmute. In a long document, turn the right knob both ways to check Page Up and Page Down. Repeat after reconnecting each half, waking it with a key and cold booting the PC.
+- With audio at a safe level, turn the left knob both ways and check volume up and down. Press twice to mute and unmute. In a long document, turn the right knob both ways to check vertical scrolling. Repeat after reconnecting each half, waking it with a key and cold booting the PC.
 
 ## Configuration
 
