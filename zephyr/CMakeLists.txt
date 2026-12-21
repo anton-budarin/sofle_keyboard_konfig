@@ -31,6 +31,12 @@ if(CONFIG_SHIELD_SOFLE_DONGLE)
       get_target_property(sources ${lib} SOURCES)
       if("${sources}" MATCHES "battery_bar.c")
         sofle_patch(${lib} "${adapter}/src/widgets/battery_bar.c")
+        # Replace the continuous auto-brightness loop with two calibrated modes.
+        set_source_files_properties("${adapter}/src/brightness.c" DIRECTORY "${adapter}"
+                                    PROPERTIES HEADER_FILE_ONLY ON)
+        target_sources(${lib} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ambient_light.c")
+        target_include_directories(${lib} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+        sofle_patch(${lib} "${adapter}/src/custom_status_screen.c")
         set(patched_widget TRUE)
       endif()
     endforeach()

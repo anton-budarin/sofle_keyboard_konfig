@@ -1,5 +1,19 @@
 # Sofle with a Prospector dongle
 
+## Light sensor calibration
+
+If both halves already run v4, flash just the Prospector dongle UF2 from this branch. Keep the existing bonds. For earlier versions, follow the full v4 installation below.
+
+The top line shows the APDS9960's raw clear-channel count (0–65535). This is an uncalibrated reading, not lux. It updates roughly twice a second. Cover the sensor and then shine light on it to check that the number falls and rises. Zero is a valid dark reading. `Light --` means there is no fresh reading. If it persists, check whether the optional sensor is installed and its interrupt pin is connected.
+
+| Reading | Screen |
+| --- | --- |
+| 0–4 twice in a row | Warm colours and 8% backlight |
+| 5 or more on the first reading | Original colours and 20% backlight |
+| Startup or two seconds without data | Original colours and 20% backlight |
+
+Record the counts in your usual dark and bright conditions. In [ambient_light.c](zephyr/ambient_light.c), set `NIGHT_BELOW` just above your dark readings and at or below your usual daytime readings. Adjust `NIGHT_PERCENT` and `DAY_PERCENT` as needed. Rebuild and flash the dongle to apply changes.
+
 ## v4 · USB output and one-hour sleep
 
 **Flash all three devices for this update.** Keep your existing Bluetooth bonds. The previous dongle-only update instructions do not apply to v4.
