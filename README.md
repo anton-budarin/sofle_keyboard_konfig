@@ -1,16 +1,12 @@
 # Sofle with a Prospector dongle
 
-## Battery positions in v3
+## v4 · USB output and one-hour sleep
 
-Flash only the XIAO BLE dongle when updating from v2. The display places the first paired half on the right and the second on the left. Percentages, bars and connection crosses move together. Keep the existing bonds. Pairing again in a different order can reverse the indicators.
+**Flash all three devices for this update.** Keep your existing Bluetooth bonds. The previous dongle-only update instructions do not apply to v4.
 
-To check the mapping, switch off the left half and wait for the left cross. Turn it back on and repeat on the right.
-
-## Update from the build that showed two red crosses
-
-If you already flashed both halves from the previous package, update **only the XIAO BLE dongle**. Leave the halves on. Double-tap the dongle reset button and copy the dongle UF2 to its bootloader drive. Wait for reboot, then try typing with each half and switching layers. Keep the existing bonds. The half firmware is unchanged.
-
-This update starts Bluetooth before registering the split settings handler. In the previous build Bluetooth startup cleared that handler, preventing the dongle from starting its scan.
+- The dongle uses USB for keyboard, media and mouse output. Bluetooth stays on for both wireless halves. The dongle does not advertise to hosts or accept host pairing. Saved host preferences and Bluetooth profile keys cannot enable wireless output.
+- The dongle stays awake and supports two simultaneous BLE links. It continues scanning when a half sleeps. The display shows a cross for each disconnected half. The first paired half is displayed on the right, matching v3.
+- Each half enters deep sleep independently after 60 minutes without local activity on battery. USB power detected by ZMK prevents sleep. Press a key on each sleeping half and wait for reconnection before typing. The wake-up keystroke may be lost.
 
 ## Install the matching set
 
@@ -26,12 +22,24 @@ Use the three normal UF2 files from the same build. Keep the existing bonds. The
 2. Double-tap reset to enter the UF2 bootloader. Copy that half's UF2 to the drive that appears. Wait for it to reboot and the drive to disappear.
 3. Repeat with the other half, then the dongle. Leave both halves powered on.
 
+## Check sleep and USB output
+
+1. Confirm that both halves type over the dongle and that a phone searching for new devices does not see a new Sofle keyboard. Old saved pairings may still be listed.
+2. Disconnect the halves from USB power. Leave one untouched for just over an hour while using the other. Only the idle half should show a cross. Wake it with a key and verify its battery indicator and keys recover.
+3. Leave both on battery overnight. Wake both together, then check typing from each side, layer changes and battery positions.
+
 ## Check reconnection and display
 
 - Leave the halves on, unplug the dongle for at least 30 seconds, then reconnect it. Type with both halves and check that both battery indicators update. Repeat several times without resetting the halves.
 - Start the dongle first. Turn the halves on in either order, then try both at once. Check that the display shows both connections and that holding Lower, Raise and then both changes the displayed layer.
 - Turn off one half. After the disconnect timeout, only its indicator should show a cross. Keep typing on the other half. Turn the first half on and verify that both work again. Repeat for the other side.
 - Check the volume and page encoders and repeat the layer test after an idle period and a PC cold boot.
+
+## Configuration
+
+- In `build.yaml`, the two nice!nano targets set `CONFIG_ZMK_SLEEP=y` and `CONFIG_ZMK_IDLE_SLEEP_TIMEOUT=3600000` in milliseconds. Use those CMake arguments for local builds.
+- In `boards/shields/sofle/sofle_dongle.conf`, `CONFIG_ZMK_SPLIT_BLE_CENTRAL_PERIPHERALS=2` sets the split count. The shield defaults `BT_MAX_CONN` to that count. For future expansion, review display ordering and capacity too. The six stored bond slots preserve ZMK's profile allocation and existing settings. They do not allow six simultaneous links.
+- The dongle patches in `zephyr/ble.c.patch` and `zephyr/endpoints.c.patch` keep host advertising and pairing off and select USB unconditionally. ZMK requires BLE for split communication.
 
 ## Build notes
 

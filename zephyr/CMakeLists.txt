@@ -17,6 +17,8 @@ endfunction()
 
 set(split "${APPLICATION_SOURCE_DIR}/src/split/bluetooth")
 if(CONFIG_SHIELD_SOFLE_DONGLE)
+  sofle_patch(app "${APPLICATION_SOURCE_DIR}/src/ble.c")
+  sofle_patch(app "${APPLICATION_SOURCE_DIR}/src/endpoints.c")
   sofle_patch(app "${split}/central.c")
   if(CONFIG_SHIELD_PROSPECTOR_ADAPTER)
     # The central reports status before releasing its slot. Avoid a second slot registry.
