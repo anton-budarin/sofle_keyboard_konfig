@@ -8,6 +8,10 @@
 - The dongle stays awake and supports two simultaneous BLE links. It continues scanning when a half sleeps. The display shows a cross for each disconnected half. The first paired half is displayed on the right, matching v3.
 - Each half enters deep sleep independently after 60 minutes without local activity on battery. USB power detected by ZMK prevents sleep. Press a key on each sleeping half and wait for reconnection before typing. The wake-up keystroke may be lost.
 
+## Right knob zoom
+
+Hold **Lower + Raise** together to activate Adjust. Turn the right knob clockwise to zoom in (`Ctrl+=`) or counterclockwise to zoom out (`Ctrl+-`). Press it to reset zoom (`Ctrl+0`). These shortcuts work in Windows and Linux browsers and other apps that support them. Release either layer key to return to Page Up and Page Down.
+
 ## Install the matching set
 
 Use the three normal UF2 files from the same build. Keep the existing bonds. The separate `settings_reset` targets erase saved settings and are unnecessary for a normal update.
