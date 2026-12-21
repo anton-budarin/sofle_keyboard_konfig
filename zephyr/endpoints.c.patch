@@ -1,0 +1,14 @@
+--- a/endpoints.c
++++ b/endpoints.c
+@@ -282,6 +282,11 @@
+ }
+ 
+ static enum zmk_transport get_selected_transport(void) {
++    // Ignore any saved BLE output preference, including during USB enumeration.
++    if (IS_ENABLED(CONFIG_SHIELD_SOFLE_DONGLE)) {
++        return ZMK_TRANSPORT_USB;
++    }
++
+     if (is_ble_ready()) {
+         if (is_usb_ready()) {
+             LOG_DBG("Both endpoint transports are ready. Using %d", preferred_transport);

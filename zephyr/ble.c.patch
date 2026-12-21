@@ -1,0 +1,26 @@
+--- a/ble.c
++++ b/ble.c
+@@ -176,6 +176,11 @@
+     advertising_status = ZMK_ADV_CONN;
+ 
+ int update_advertising(void) {
++    // Split scanning uses the central role and needs no host advertising.
++    if (IS_ENABLED(CONFIG_SHIELD_SOFLE_DONGLE)) {
++        return 0;
++    }
++
+     int err = 0;
+     bt_addr_le_t *addr;
+     struct bt_conn *conn;
+@@ -624,6 +629,11 @@
+ }
+ 
+ static bool pairing_allowed_for_current_profile(struct bt_conn *conn) {
++    // Only host pairing uses this policy. Pairing with the halves remains enabled.
++    if (IS_ENABLED(CONFIG_SHIELD_SOFLE_DONGLE)) {
++        return false;
++    }
++
+     return zmk_ble_active_profile_is_open() ||
+            (IS_ENABLED(CONFIG_BT_SMP_ALLOW_UNAUTH_OVERWRITE) &&
+             bt_addr_le_cmp(zmk_ble_active_profile_addr(), bt_conn_get_dst(conn)) == 0);
