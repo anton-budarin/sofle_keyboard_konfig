@@ -4,7 +4,16 @@
  #include <lvgl.h>
 +#include "ambient_light.h"
  #include <zephyr/kernel.h>
-@@ -43,2 +44,3 @@
+@@ -19,4 +20,2 @@
+ static struct zmk_widget_battery_bar battery_bar_widget;
+-static struct zmk_widget_caps_word_indicator caps_word_indicator_widget;
+-
+ lv_obj_t *zmk_display_status_screen() {
+@@ -28,2 +27,3 @@
+ #ifdef CONFIG_DT_HAS_ZMK_BEHAVIOR_CAPS_WORD_ENABLED
++    static struct zmk_widget_caps_word_indicator caps_word_indicator_widget;
+     zmk_widget_caps_word_indicator_init(&caps_word_indicator_widget, screen);
+@@ -43,2 +43,3 @@
 +    ambient_light_init(screen);
      return screen;
  }

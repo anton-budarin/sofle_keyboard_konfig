@@ -1,5 +1,7 @@
 # Sofle with a Prospector dongle
 
+See the [firmware architecture guide](ARCHITECTURE.md) for the file map, function descriptions and local build commands.
+
 ## Light sensor calibration
 
 If both halves already run v4, flash just the Prospector dongle UF2 from this branch. Keep the existing bonds. For earlier versions, follow the full v4 installation below.
